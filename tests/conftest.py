@@ -621,9 +621,8 @@ def _minimums(
 
 _NOT_COMPARABLE = _minimums(None, None, None, None)
 
-# Release and hotfix forms come from a live Router and its OPNsense changelogs. The beta is
-# the `opnsense-devel` package version, and its series is inferred from that version. A beta
-# cannot be compared with a release, so the lookup uses its product series. A release
+# Release and hotfix forms come from a live Router and its OPNsense changelogs. Alpha and
+# beta builds use the product series for minimum firmware checks. A release
 # candidate compares as older than its final release. The last entry is the error status
 # OPNsense returns without product data.
 FIRMWARE_VERSION_SHAPES: tuple[FirmwareVersionShape, ...] = (
@@ -691,6 +690,15 @@ FIRMWARE_VERSION_SHAPES: tuple[FirmwareVersionShape, ...] = (
         cached=True,
     ),
     FirmwareVersionShape(
+        id="alpha-build",
+        product_version="27.1.a_21",
+        product_series="27.1",
+        trimmed="27.1.a",
+        at_least=_NOT_COMPARABLE,
+        lookup_version="27.1",
+        cached=True,
+    ),
+    FirmwareVersionShape(
         id="beta-build",
         product_version="27.1.b_21",
         product_series="27.1",
@@ -711,7 +719,7 @@ FIRMWARE_VERSION_SHAPES: tuple[FirmwareVersionShape, ...] = (
 )
 
 # Comparable versions from oldest to newest, so every later entry is newer than every
-# earlier one. Hotfixes 2, 8 and 11 check that revisions sort as numbers.
+# earlier one. Include example hotfix and patch numbers to check numeric ordering.
 FIRMWARE_RELEASE_ORDER: tuple[str, ...] = (
     "26.1.r2",
     "26.1.r2_2",
@@ -733,6 +741,14 @@ FIRMWARE_RELEASE_ORDER: tuple[str, ...] = (
     "26.7.6_3",
     "26.7.7",
     "26.7.9_3",
+    "26.7.10",
+    "26.7.10_9",
+    "26.7.10p0",
+    "26.7.10p1",
+    "26.7.10p1_1",
+    "26.7.10p2",
+    "26.7.10p10",
+    "26.7.11",
 )
 
 
