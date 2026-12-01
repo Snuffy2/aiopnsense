@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.6.2](https://github.com/Snuffy2/aiopnsense/compare/v1.6.1...v1.6.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* order OPNsense firmware patch and development releases ([#278](https://github.com/Snuffy2/aiopnsense/issues/278)) ([c73e519](https://github.com/Snuffy2/aiopnsense/commit/c73e519ecc1fd4dd6bb58e42bd22f9672f786651))
+
+
+### Dependencies
+
+* bump the github-actions group with 2 updates ([#274](https://github.com/Snuffy2/aiopnsense/issues/274)) ([aa07a45](https://github.com/Snuffy2/aiopnsense/commit/aa07a455f8aa1cc061f9f51b5524c0915469ee86))
+* bump the python-dependencies group with 6 updates ([#275](https://github.com/Snuffy2/aiopnsense/issues/275)) ([790af5f](https://github.com/Snuffy2/aiopnsense/commit/790af5fba1fa88e4cbd0c405d3a8477332d28cfa))
+* update prek hooks ([#276](https://github.com/Snuffy2/aiopnsense/issues/276)) ([42331ec](https://github.com/Snuffy2/aiopnsense/commit/42331ecf4f4d842146d04466565acc7619dbb66f))
+
 ## [1.6.1](https://github.com/Snuffy2/aiopnsense/compare/v1.6.0...v1.6.1) (2026-11-27)
 
 
