@@ -201,6 +201,21 @@ def trim_firmware_suffix(firmware_version: str | None) -> str | None:
 
 
 _BETA_BASE_VERSION = re.compile(r"[0-9]+\.[0-9]+\.b")
+_PATCH_RELEASE_VERSION = re.compile(r"([0-9]+(?:\.[0-9]+)+)p([0-9]+)")
+
+
+def _split_firmware_patch(version: str) -> tuple[str, int]:
+    """Separate a numeric OPNsense patch release from its base version.
+
+    Args:
+        version (str): Firmware version without an underscore revision.
+
+    Returns:
+        tuple[str, int]: Base version and patch number, or the input and -1.
+    """
+    if match := _PATCH_RELEASE_VERSION.fullmatch(version):
+        return match[1], int(match[2])
+    return version, -1
 
 
 def _numeric_base_components(base_version: str) -> tuple[int, ...] | None:
@@ -227,7 +242,8 @@ def firmware_is_at_least(firmware_version: str | None, minimum_version: str) -> 
 
     Numeric versions that differ only by trailing zero components, such as
     ``25.1.0`` and ``25.1``, are treated as equal, so each satisfies the other
-    as a minimum. Other versions retain AwesomeVersion's ordering.
+    as a minimum. A patch release is newer than its base version. Other version
+    suffixes retain AwesomeVersion's ordering.
 
     Args:
         firmware_version (str | None): Raw firmware version reported by OPNsense.
@@ -241,14 +257,16 @@ def firmware_is_at_least(firmware_version: str | None, minimum_version: str) -> 
     comparable_firmware = trim_firmware_suffix(firmware_version)
     if comparable_firmware is None:
         return None
-    firmware_components = _numeric_base_components(comparable_firmware)
-    if firmware_components is not None and firmware_components == _numeric_base_components(
-        minimum_version
-    ):
-        return True
     try:
-        return awesomeversion.AwesomeVersion(comparable_firmware) >= awesomeversion.AwesomeVersion(
-            minimum_version
+        firmware_base, firmware_patch = _split_firmware_patch(comparable_firmware)
+        minimum_base, minimum_patch = _split_firmware_patch(minimum_version)
+        firmware_components = _numeric_base_components(firmware_base)
+        if firmware_components is not None and firmware_components == _numeric_base_components(
+            minimum_base
+        ):
+            return firmware_patch >= minimum_patch
+        return awesomeversion.AwesomeVersion(firmware_base) >= awesomeversion.AwesomeVersion(
+            minimum_base
         )
     except (
         awesomeversion.exceptions.AwesomeVersionCompareException,
@@ -259,11 +277,12 @@ def firmware_is_at_least(firmware_version: str | None, minimum_version: str) -> 
 
 
 def firmware_is_newer(firmware_version: str | None, comparison_version: str | None) -> bool | None:
-    """Compare firmware versions with numeric hotfix revisions.
+    """Compare firmware versions with numeric patches and hotfix revisions.
 
     Numeric base versions that differ only by trailing zero components are
-    treated as equivalent before comparing their hotfix revisions. Betas of the
-    same series, such as ``27.1.b_21`` and ``27.1.b_22``, compare by build number.
+    treated as equivalent before comparing patch numbers and then hotfix revisions.
+    Betas of the same series, such as ``27.1.b_21`` and ``27.1.b_22``, compare by
+    build number.
     A beta cannot be compared with a release or a beta of another series. Other
     base versions retain AwesomeVersion's ordering, including release suffixes.
 
@@ -308,18 +327,22 @@ def firmware_is_newer(firmware_version: str | None, comparison_version: str | No
             return None
         firmware_base, firmware_revision = comparable_firmware
         comparison_base, comparison_revision = comparable_version
+        firmware_base, firmware_patch = _split_firmware_patch(firmware_base)
+        comparison_base, comparison_patch = _split_firmware_patch(comparison_base)
+        firmware_suffixes = (firmware_patch, firmware_revision)
+        comparison_suffixes = (comparison_patch, comparison_revision)
         if firmware_base == comparison_base and _BETA_BASE_VERSION.fullmatch(firmware_base):
-            return firmware_revision > comparison_revision
+            return firmware_suffixes > comparison_suffixes
         firmware = awesomeversion.AwesomeVersion(firmware_base)
         comparison = awesomeversion.AwesomeVersion(comparison_base)
         if not firmware.valid or not comparison.valid:
             return None
         if firmware == comparison:
-            return firmware_revision > comparison_revision
+            return firmware_suffixes > comparison_suffixes
         firmware_components = _numeric_base_components(firmware_base)
         comparison_components = _numeric_base_components(comparison_base)
         if firmware_components is not None and firmware_components == comparison_components:
-            return firmware_revision > comparison_revision
+            return firmware_suffixes > comparison_suffixes
         return firmware > comparison
     except (
         awesomeversion.exceptions.AwesomeVersionCompareException,

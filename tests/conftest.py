@@ -711,7 +711,7 @@ FIRMWARE_VERSION_SHAPES: tuple[FirmwareVersionShape, ...] = (
 )
 
 # Comparable versions from oldest to newest, so every later entry is newer than every
-# earlier one. Hotfixes 2, 8 and 11 check that revisions sort as numbers.
+# earlier one. Include example hotfix and patch numbers to check numeric ordering.
 FIRMWARE_RELEASE_ORDER: tuple[str, ...] = (
     "26.1.r2",
     "26.1.r2_2",
@@ -733,6 +733,14 @@ FIRMWARE_RELEASE_ORDER: tuple[str, ...] = (
     "26.7.6_3",
     "26.7.7",
     "26.7.9_3",
+    "26.7.10",
+    "26.7.10_9",
+    "26.7.10p0",
+    "26.7.10p1",
+    "26.7.10p1_1",
+    "26.7.10p2",
+    "26.7.10p10",
+    "26.7.11",
 )
 
 

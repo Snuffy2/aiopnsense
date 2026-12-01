@@ -1194,6 +1194,29 @@ async def test_firmware_update_info_reports_exact_devel_build(
     assert router.calls() == [("GET", STATUS_PATH)]
 
 
+@pytest.mark.parametrize("installed", ["26.7.10", "26.7.10p1"])
+async def test_install_firmware_verifies_community_patch(
+    make_client: Callable[..., Any], installed: str
+) -> None:
+    """Require the community patch to be installed before reporting success.
+
+    Args:
+        make_client (Callable[..., Any]): Public client factory.
+        installed (str): Firmware version reported after the completed action.
+    """
+    target = "26.7.10p1"
+    status = {"product": {"product_version": installed, "product_series": "26.7"}}
+    client, _router = make_router_client(
+        make_client, _install_routes() | {("GET", STATUS_PATH): status}
+    )
+
+    if installed == target:
+        await client.install_firmware(target_version=target, poll_interval=0.001)
+    else:
+        with pytest.raises(OPNsenseError, match="without installing target version"):
+            await client.install_firmware(target_version=target, poll_interval=0.001)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("installed", "error"),

@@ -145,12 +145,16 @@ def test_trim_firmware_suffix_handles_empty_and_suffixed_versions(
         pytest.param("25.0.0", "25.1", False, id="zero-padded-older-minor"),
         pytest.param("25.1.0_2", "25.1", True, id="build-suffix-with-trailing-zero"),
         pytest.param("26.1.1_3", "26.1.2", False, id="build-suffix-older-patch"),
+        pytest.param("26.7.10p1", "26.7.10", True, id="patch-release-meets-base"),
+        pytest.param("26.7.10", "26.7.10p1", False, id="base-below-patch-release"),
+        pytest.param("26.10.0p0", "26.10", True, id="business-edition-patch-zero"),
+        pytest.param("26.7.10p10_1", "26.7.10p2", True, id="numeric-patch-release"),
     ],
 )
-def test_firmware_is_at_least_ignores_trailing_zero_components(
+def test_firmware_is_at_least_orders_numeric_releases(
     firmware_version: str, minimum_version: str, expected: bool
 ) -> None:
-    """Treat versions differing only by trailing zero components as equal.
+    """Compare minimum versions, including trailing zeros and patch releases.
 
     Args:
         firmware_version (str): Firmware version reported by the Router.
@@ -231,7 +235,7 @@ def test_firmware_is_newer_orders_base_versions_and_hotfix_revisions(
 
 
 def test_firmware_is_newer_follows_router_release_order() -> None:
-    """Rank every pair of real releases, in both directions, by release order."""
+    """Rank every pair of firmware versions, in both directions, by release order."""
     wrong_results = [
         (candidate, other, result)
         for candidate_index, candidate in enumerate(FIRMWARE_RELEASE_ORDER)
