@@ -1199,6 +1199,7 @@ async def test_firmware_update_info_reports_exact_devel_build(
     ("action", "target", "previous"),
     [
         pytest.param("update", "26.7.10p1", "26.7.10", id="community-patch"),
+        pytest.param("update", "v26.7.10p2", "26.7.10p1", id="prefixed-patch-target"),
         pytest.param("update", "27.1.a_22", "27.1.a_21", id="alpha-build"),
         pytest.param("update", "27.1.b_1", "27.1.a_22", id="alpha-to-beta"),
         pytest.param("update", "27.1.r1", "27.1.b_22", id="beta-to-rc"),
@@ -1218,7 +1219,7 @@ async def test_install_firmware_verifies_patch_and_development_targets(
         previous (str): Firmware installed before the update.
         target_installed (bool): Whether the action changed the installed version.
     """
-    installed = target if target_installed else previous
+    installed = target.lstrip("vV") if target_installed else previous
     progress = _install_progress("done", "***DONE***", action=action.upper())
     status = {"product": {"product_version": installed}}
     client, _router = make_router_client(

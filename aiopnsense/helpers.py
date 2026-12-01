@@ -203,7 +203,7 @@ def trim_firmware_suffix(firmware_version: str | None) -> str | None:
 _FIRMWARE_RELEASE_BASE = re.compile(
     r"([0-9]+\.[0-9]+)(?:\.(?:([ab])|r[0-9]+|[0-9]+(?:\.[0-9]+)*))?"
 )
-_PATCH_RELEASE_VERSION = re.compile(r"([0-9]+(?:\.[0-9]+)+)p([0-9]+)")
+_PATCH_RELEASE_VERSION = re.compile(r"[vV]?([0-9]+(?:\.[0-9]+)+)(?:p([0-9]+))?")
 
 
 def _is_development_base(version: str) -> bool:
@@ -223,13 +223,14 @@ def _split_firmware_patch(version: str) -> tuple[str, int]:
     """Separate a numeric OPNsense patch release from its base version.
 
     Args:
-        version (str): Firmware version without an underscore revision.
+        version (str): Firmware version, optionally whitespace-padded and prefixed
+            with ``v`` or ``V``, without an underscore revision.
 
     Returns:
         tuple[str, int]: Base version and patch number, or the input and -1.
     """
-    if match := _PATCH_RELEASE_VERSION.fullmatch(version):
-        return match[1], int(match[2])
+    if match := _PATCH_RELEASE_VERSION.fullmatch(version.strip()):
+        return match[1], int(match[2]) if match[2] is not None else -1
     return version, -1
 
 
