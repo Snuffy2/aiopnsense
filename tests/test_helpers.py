@@ -234,12 +234,36 @@ def test_firmware_is_newer_orders_base_versions_and_hotfix_revisions(
     assert aiopnsense_helpers.firmware_is_newer(firmware_version, comparison_version) is expected
 
 
-def test_firmware_is_newer_follows_router_release_order() -> None:
-    """Rank every pair of firmware versions, in both directions, by release order."""
+@pytest.mark.parametrize(
+    "versions",
+    [
+        pytest.param(FIRMWARE_RELEASE_ORDER, id="stable-releases"),
+        pytest.param(
+            (
+                "27.1.a",
+                "27.1.a_9",
+                "27.1.a_10",
+                "27.1.b_1",
+                "27.1.b_22",
+                "27.1.r1",
+                "27.1.r2_3",
+                "27.1",
+                "27.1.1",
+            ),
+            id="development-series",
+        ),
+    ],
+)
+def test_firmware_is_newer_follows_router_release_order(versions: tuple[str, ...]) -> None:
+    """Rank every pair of firmware versions, in both directions, by release order.
+
+    Args:
+        versions (tuple[str, ...]): Firmware versions from oldest to newest.
+    """
     wrong_results = [
         (candidate, other, result)
-        for candidate_index, candidate in enumerate(FIRMWARE_RELEASE_ORDER)
-        for other_index, other in enumerate(FIRMWARE_RELEASE_ORDER)
+        for candidate_index, candidate in enumerate(versions)
+        for other_index, other in enumerate(versions)
         if (result := aiopnsense_helpers.firmware_is_newer(candidate, other))
         is not (candidate_index > other_index)
     ]
@@ -248,22 +272,24 @@ def test_firmware_is_newer_follows_router_release_order() -> None:
 
 
 @pytest.mark.parametrize(
-    "beta_version",
+    "development_version",
     [
         pytest.param(shape.product_version, id=shape.id)
         for shape in FIRMWARE_VERSION_SHAPES
         if shape.product_version is not None and not shape.version_is_comparable
     ],
 )
-def test_firmware_is_newer_cannot_rank_beta_against_releases(beta_version: str) -> None:
-    """Report a beta as not comparable against every real release, in both directions.
+def test_firmware_is_newer_cannot_rank_development_against_other_series(
+    development_version: str,
+) -> None:
+    """Keep alpha and beta comparisons to releases of their own series.
 
     Args:
-        beta_version (str): Beta version reported by the Router.
+        development_version (str): Alpha or beta version reported by the Router.
     """
-    for release in FIRMWARE_RELEASE_ORDER:
-        assert aiopnsense_helpers.firmware_is_newer(beta_version, release) is None
-        assert aiopnsense_helpers.firmware_is_newer(release, beta_version) is None
+    for release in (*FIRMWARE_RELEASE_ORDER, "27.7.a_1", "27.7.b_1", "27.7.r1", "27.7"):
+        assert aiopnsense_helpers.firmware_is_newer(development_version, release) is None
+        assert aiopnsense_helpers.firmware_is_newer(release, development_version) is None
 
 
 @pytest.mark.parametrize(

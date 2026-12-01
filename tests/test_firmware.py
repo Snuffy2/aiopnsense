@@ -478,6 +478,7 @@ async def test_get_firmware_update_info_triggers_check_when_refresh_is_needed(
             if shape.product_version is not None
         ),
         pytest.param("27.1.b_21", "27.1.b", id="beta-latest-without-build"),
+        pytest.param("27.1", "27.1.b_22", id="final-ahead-of-beta"),
         pytest.param("26.7.6_3", "26.7.6", id="installed-hotfix-ahead-of-base"),
         pytest.param("26.7.6_3", "26.7.6.0", id="installed-hotfix-ahead-of-zero-component-base"),
         pytest.param("26.7.6_10", "26.7.6_9", id="installed-hotfix-ahead-of-revision"),
@@ -1194,27 +1195,41 @@ async def test_firmware_update_info_reports_exact_devel_build(
     assert router.calls() == [("GET", STATUS_PATH)]
 
 
-@pytest.mark.parametrize("installed", ["26.7.10", "26.7.10p1"])
-async def test_install_firmware_verifies_community_patch(
-    make_client: Callable[..., Any], installed: str
+@pytest.mark.parametrize(
+    ("action", "target", "previous"),
+    [
+        pytest.param("update", "26.7.10p1", "26.7.10", id="community-patch"),
+        pytest.param("update", "27.1.a_22", "27.1.a_21", id="alpha-build"),
+        pytest.param("update", "27.1.b_1", "27.1.a_22", id="alpha-to-beta"),
+        pytest.param("update", "27.1.r1", "27.1.b_22", id="beta-to-rc"),
+        pytest.param("upgrade", "27.1", "27.1.b_22", id="beta-to-final"),
+    ],
+)
+@pytest.mark.parametrize("target_installed", [False, True])
+async def test_install_firmware_verifies_patch_and_development_targets(
+    make_client: Callable[..., Any], action: str, target: str, previous: str, target_installed: bool
 ) -> None:
-    """Require the community patch to be installed before reporting success.
+    """Require the Router to report the target after the firmware action completes.
 
     Args:
         make_client (Callable[..., Any]): Public client factory.
-        installed (str): Firmware version reported after the completed action.
+        action (str): Advertised firmware action.
+        target (str): Advertised update version.
+        previous (str): Firmware installed before the update.
+        target_installed (bool): Whether the action changed the installed version.
     """
-    target = "26.7.10p1"
-    status = {"product": {"product_version": installed, "product_series": "26.7"}}
+    installed = target if target_installed else previous
+    progress = _install_progress("done", "***DONE***", action=action.upper())
+    status = {"product": {"product_version": installed}}
     client, _router = make_router_client(
-        make_client, _install_routes() | {("GET", STATUS_PATH): status}
+        make_client, _install_routes(progress) | {("GET", STATUS_PATH): status}
     )
 
-    if installed == target:
-        await client.install_firmware(target_version=target, poll_interval=0.001)
+    if target_installed:
+        await client.install_firmware(action, target_version=target, poll_interval=0.001)
     else:
         with pytest.raises(OPNsenseError, match="without installing target version"):
-            await client.install_firmware(target_version=target, poll_interval=0.001)
+            await client.install_firmware(action, target_version=target, poll_interval=0.001)
 
 
 @pytest.mark.asyncio
@@ -1296,6 +1311,7 @@ async def test_install_firmware_stale_log_times_out_and_cleans_up(
         {"type": "reboot"},
         {"target_version": ""},
         {"target_version": None},
+        {"target_version": "27.1.a"},
         {"target_version": "27.1.b"},
         {"timeout": float("nan")},
         {"timeout": float("inf")},

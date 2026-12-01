@@ -31,8 +31,8 @@ from .exceptions import (
     _opnsense_http_error,
 )
 from .helpers import (
-    _BETA_BASE_VERSION,
     _LOGGER,
+    _is_development_base,
     dict_get,
     firmware_is_at_least,
     firmware_is_newer,
@@ -504,7 +504,7 @@ class FirmwareMixin(AiopnsenseClientProtocol):
         Args:
             type (str): ``update`` for a minor update or ``upgrade`` for a major one.
             target_version (str): Expected firmware version (including hotfix revision).
-                A beta target must include its build number.
+                Alpha and beta targets must include their build numbers.
             timeout (float): Overall deadline in seconds, including waiting for idle.
             poll_interval (float): Delay in seconds between status observations.
 
@@ -523,8 +523,10 @@ class FirmwareMixin(AiopnsenseClientProtocol):
             or firmware_is_newer(target_version, target_version) is None
         ):
             raise OPNsenseInvalidArgument("A comparable target_version is required")
-        if _BETA_BASE_VERSION.fullmatch(target_version.strip()):
-            raise OPNsenseInvalidArgument("A beta target_version must include its build number")
+        if _is_development_base(target_version.strip()):
+            raise OPNsenseInvalidArgument(
+                "An alpha or beta target_version must include its build number"
+            )
         for name, value in (("timeout", timeout), ("poll_interval", poll_interval)):
             if (
                 isinstance(value, bool)

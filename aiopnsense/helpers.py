@@ -200,8 +200,23 @@ def trim_firmware_suffix(firmware_version: str | None) -> str | None:
     return trimmed_version.split("_", 1)[0]
 
 
-_BETA_BASE_VERSION = re.compile(r"[0-9]+\.[0-9]+\.b")
+_FIRMWARE_RELEASE_BASE = re.compile(
+    r"([0-9]+\.[0-9]+)(?:\.(?:([ab])|r[0-9]+|[0-9]+(?:\.[0-9]+)*))?"
+)
 _PATCH_RELEASE_VERSION = re.compile(r"([0-9]+(?:\.[0-9]+)+)p([0-9]+)")
+
+
+def _is_development_base(version: str) -> bool:
+    """Check whether the version is an alpha or beta without a build number.
+
+    Args:
+        version (str): Firmware version to check.
+
+    Returns:
+        bool: Whether the version names a development stage without a build.
+    """
+    match = _FIRMWARE_RELEASE_BASE.fullmatch(version)
+    return match is not None and match[2] is not None
 
 
 def _split_firmware_patch(version: str) -> tuple[str, int]:
@@ -281,10 +296,10 @@ def firmware_is_newer(firmware_version: str | None, comparison_version: str | No
 
     Numeric base versions that differ only by trailing zero components are
     treated as equivalent before comparing patch numbers and then hotfix revisions.
-    Betas of the same series, such as ``27.1.b_21`` and ``27.1.b_22``, compare by
-    build number.
-    A beta cannot be compared with a release or a beta of another series. Other
-    base versions retain AwesomeVersion's ordering, including release suffixes.
+    Within a series, alpha builds precede beta builds, release candidates and
+    stable releases. Alpha and beta builds compare by build number within their
+    stage and are incomparable with other series. Other base versions retain
+    AwesomeVersion's ordering, including release suffixes.
 
     Args:
         firmware_version (str | None): Raw firmware version reported by OPNsense.
@@ -331,8 +346,23 @@ def firmware_is_newer(firmware_version: str | None, comparison_version: str | No
         comparison_base, comparison_patch = _split_firmware_patch(comparison_base)
         firmware_suffixes = (firmware_patch, firmware_revision)
         comparison_suffixes = (comparison_patch, comparison_revision)
-        if firmware_base == comparison_base and _BETA_BASE_VERSION.fullmatch(firmware_base):
-            return firmware_suffixes > comparison_suffixes
+        firmware_release = _FIRMWARE_RELEASE_BASE.fullmatch(firmware_base)
+        comparison_release = _FIRMWARE_RELEASE_BASE.fullmatch(comparison_base)
+        firmware_stage = firmware_release[2] if firmware_release else None
+        comparison_stage = comparison_release[2] if comparison_release else None
+        if firmware_stage or comparison_stage:
+            if (
+                not firmware_release
+                or not comparison_release
+                or firmware_release[1] != comparison_release[1]
+            ):
+                return None
+            # Release candidates and stable releases both follow alpha and beta.
+            stage_order = {"a": 0, "b": 1, None: 2}
+            return (stage_order[firmware_stage], firmware_revision) > (
+                stage_order[comparison_stage],
+                comparison_revision,
+            )
         firmware = awesomeversion.AwesomeVersion(firmware_base)
         comparison = awesomeversion.AwesomeVersion(comparison_base)
         if not firmware.valid or not comparison.valid:
