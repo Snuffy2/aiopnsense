@@ -2106,3 +2106,41 @@ def test_get_firmware_requirements_reports_library_thresholds() -> None:
     assert firmware_is_at_least(requirements.recommended, requirements.minimum) is True
     with pytest.raises(AttributeError):
         requirements.minimum = "0"  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("version", "page"),
+    [
+        ("26.7", "community/26.7/26.7"),
+        ("26.7.10", "community/26.7/26.7.10"),
+        ("26.7.10_9", "community/26.7/26.7.10"),
+        ("26.7.10p1", "community/26.7/26.7.10"),
+        ("26.7.10p1_2", "community/26.7/26.7.10"),
+        ("26.7_4", "community/26.7/26.7"),
+        ("26.7p1_3", "community/26.7/26.7"),
+        ("26.1.r1", "community/26.1/26.1.r1"),
+        ("26.4.2", "business/26.4/26.4.2"),
+        ("26.10.0p1", "business/26.10/26.10"),
+    ],
+)
+def test_firmware_changelog_url(version: str, page: str) -> None:
+    """Hotfix and patch releases link to the page of the release they extend.
+
+    Args:
+        version (str): Firmware version to link.
+        page (str): Expected path within the OPNsense changelog.
+    """
+    assert (
+        aiopnsense.OPNsenseClient.get_firmware_changelog_url(version)
+        == f"https://github.com/opnsense/changelog/blob/master/{page}"
+    )
+
+
+@pytest.mark.parametrize("version", [None, "", "26", "26.2.1", "unknown"])
+def test_firmware_changelog_url_without_a_known_series(version: str | None) -> None:
+    """A version without a Community or Business series has no changelog page.
+
+    Args:
+        version (str | None): Firmware version that names no published series.
+    """
+    assert aiopnsense.OPNsenseClient.get_firmware_changelog_url(version) is None

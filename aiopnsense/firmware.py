@@ -33,6 +33,7 @@ from .exceptions import (
 from .helpers import (
     _LOGGER,
     _is_development_base,
+    _split_firmware_patch,
     dict_get,
     firmware_is_at_least,
     firmware_is_newer,
@@ -47,6 +48,9 @@ FIRMWARE_UPGRADE_STATUS_ENDPOINT = "/api/core/firmware/upgradestatus"
 FIRMWARE_ACTION_ENDPOINT_PREFIX = "/api/core/firmware/"
 FIRMWARE_CHANGELOG_ENDPOINT_PREFIX = "/api/core/firmware/changelog/"
 _DEVEL_PACKAGE_NAME = "opnsense-devel"
+_CHANGELOG_BASE_URL = "https://github.com/opnsense/changelog/blob/master"
+# The second component of a series names its edition.
+_CHANGELOG_EDITIONS = {"1": "community", "7": "community", "4": "business", "10": "business"}
 
 
 class FirmwareMixin(AiopnsenseClientProtocol):
@@ -89,6 +93,36 @@ class FirmwareMixin(AiopnsenseClientProtocol):
         return FirmwareMixin.FirmwareRequirements(
             minimum=OPNSENSE_MIN_FIRMWARE, recommended=OPNSENSE_RECOMMENDED_FIRMWARE
         )
+
+    @staticmethod
+    def get_firmware_changelog_url(version: str | None) -> str | None:
+        """Return the OPNsense changelog page for a firmware version.
+
+        Hotfix (``_N``) and patch (``pN``) releases have no page of their own, so
+        they resolve to the release they extend. This never contacts a Router.
+
+        Args:
+            version (str | None): Firmware version, such as ``26.7.10p1_2``.
+
+        Returns:
+            str | None: Changelog URL on GitHub, or ``None`` when the version does
+                not name a Community or Business series. The page is not checked
+                to exist.
+        """
+        trimmed_version = trim_firmware_suffix(version)
+        if trimmed_version is None:
+            return None
+        release, patch = _split_firmware_patch(trimmed_version)
+        major, _, remainder = release.partition(".")
+        minor = remainder.partition(".")[0]
+        edition = _CHANGELOG_EDITIONS.get(minor)
+        if not major.isdecimal() or edition is None:
+            return None
+        series = f"{major}.{minor}"
+        # A patch on the first release of a series belongs to the series page.
+        if patch >= 0 and release == f"{series}.0":
+            release = series
+        return f"{_CHANGELOG_BASE_URL}/{edition}/{series}/{release}"
 
     def _record_firmware_version(
         self,
