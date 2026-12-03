@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.3](https://github.com/Snuffy2/aiopnsense/compare/v1.6.2...v1.6.3) (2026-12-03)
+
+
+### Features
+
+* build OPNsense changelog URLs in the client ([#279](https://github.com/Snuffy2/aiopnsense/issues/279)) ([ba78528](https://github.com/Snuffy2/aiopnsense/commit/ba78528a98f8458ad5ca65382f4c5b898a8ded49))
+
 ## [1.6.2](https://github.com/Snuffy2/aiopnsense/compare/v1.6.1...v1.6.2) (2026-12-01)
 
 
