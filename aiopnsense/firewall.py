@@ -1,6 +1,6 @@
 """Firewall, NAT, alias, and state methods for OPNsenseClient."""
 
-from collections.abc import Callable, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
 import csv
 from io import StringIO
 from typing import Any
@@ -96,6 +96,22 @@ class FirewallMixin(AiopnsenseClientProtocol):
             if "%category" in rule and "%categories" not in rule:
                 rule["%categories"] = rule["%category"]
         return rule
+
+    @staticmethod
+    def _is_configured_rule(rule: Mapping[str, Any]) -> bool:
+        """Return whether a NAT rule row is a configured rule, not a generated one.
+
+        OPNsense marks rows it generates for display, such as anti-lockout or
+        automatic outbound NAT rules, with ``is_automatic``. They are not model
+        rules, so their IDs cannot be toggled.
+
+        Args:
+            rule (Mapping[str, Any]): NAT rule row returned by OPNsense.
+
+        Returns:
+            bool: ``True`` when the row is not marked ``is_automatic``.
+        """
+        return not coerce_bool(rule.get("is_automatic"))
 
     @staticmethod
     def _normalize_source_nat_rule(rule: dict[str, Any]) -> dict[str, Any]:
@@ -198,8 +214,11 @@ class FirewallMixin(AiopnsenseClientProtocol):
                 filter rules, excluding lockout and automatically generated
                 firewall rules, and ``nat`` groups for destination NAT,
                 one-to-one NAT, source NAT, and NPT rules. Rule groups are
-                keyed by rule UUID. Each group is independent: a group whose
-                endpoint is missing (404) is empty. With ``throw_errors`` off, a
+                keyed by rule UUID. Destination NAT excludes the automatic rows
+                OPNsense generates (``is_automatic``), such as anti-lockout
+                rules; source NAT excludes them on OPNsense 26.1.11 and newer.
+                Each group is independent: a group whose endpoint is missing
+                (404) is empty. With ``throw_errors`` off, a
                 group is ``None``, meaning unknown, when its endpoint is forbidden
                 (403), fails, or returns a malformed body. With ``throw_errors``
                 on, those request failures raise instead.
@@ -266,10 +285,12 @@ class FirewallMixin(AiopnsenseClientProtocol):
         """Retrieve NAT destination rules from OPNsense.
 
         Returns:
-            dict[str, Any] | None: Destination NAT rules keyed by UUID, with
-                ``descr`` normalized to ``description``, ``disabled`` normalized
-                to ``enabled``, and on unified-NAT firmware category keys mirrored
-                from ``category``/``%category`` into ``categories``/``%categories``.
+            dict[str, Any] | None: Destination NAT rules keyed by UUID, excluding
+                malformed rows, lockout rules, and generated automatic rows
+                (such as anti-lockout rules), with ``descr`` normalized to
+                ``description``, ``disabled`` normalized to ``enabled``, and on
+                unified-NAT firmware category keys mirrored from
+                ``category``/``%category`` into ``categories``/``%categories``.
                 ``None`` when the group is unknown.
         """
         normalize_categories = await self._firmware_capability_enabled(
@@ -281,6 +302,7 @@ class FirewallMixin(AiopnsenseClientProtocol):
             normalizer=lambda rule: self._normalize_nat_destination_rule(
                 rule, normalize_categories=normalize_categories
             ),
+            include_rule=self._is_configured_rule,
         )
 
     @_log_errors
@@ -317,7 +339,7 @@ class FirewallMixin(AiopnsenseClientProtocol):
         if rules is None:
             return None
         has_automatic_rows = any(
-            isinstance(rule, MutableMapping) and coerce_bool(rule.get("is_automatic"))
+            isinstance(rule, MutableMapping) and not self._is_configured_rule(rule)
             for rule in rules
         )
         filter_automatic_rules = has_automatic_rows and await self._firmware_capability_enabled(
@@ -326,11 +348,7 @@ class FirewallMixin(AiopnsenseClientProtocol):
         rules_dict = self._index_rule_rows(
             rules,
             normalizer=self._normalize_source_nat_rule,
-            include_rule=(
-                (lambda rule: not coerce_bool(rule.get("is_automatic")))
-                if filter_automatic_rules
-                else None
-            ),
+            include_rule=self._is_configured_rule if filter_automatic_rules else None,
         )
         _LOGGER.debug(
             "[%s] rules_dict length: %s",

@@ -455,6 +455,51 @@ async def test_get_firewall_source_nat_filters_automatic_rows_by_firmware(
 
 
 @pytest.mark.parametrize(
+    "firmware",
+    [
+        pytest.param("26.7.11", id="automatic-row-firmware"),
+        pytest.param("", id="missing"),
+    ],
+)
+async def test_get_firewall_dnat_drops_automatic_rows(
+    make_client: ClientType, firmware: str
+) -> None:
+    """Destination NAT drops generated rows on any firmware and keeps configured rules.
+
+    OPNsense 26.7.4 and newer emit anti-lockout rows as ``automatic_pf_<n>``,
+    which the lockout ID filter does not match.
+
+    Args:
+        make_client (ClientType): Fixture factory returning ``OPNsenseClient`` instances.
+        firmware (str): Firmware version the Router reports.
+    """
+    client, _router = make_router_client(
+        make_client,
+        {
+            ("GET", DNAT_PATH): {
+                "rows": [
+                    {"uuid": "dst1", "descr": "Web", "disabled": "0", "interface": "wan"},
+                    {
+                        "uuid": "automatic_pf_1",
+                        "interface": "lan",
+                        "%interface": "",
+                        "nordr": "1",
+                        "is_automatic": True,
+                        "descr": "Anti-lockout; prevent redirects for protected ports",
+                        "disabled": "0",
+                    },
+                ]
+            }
+        },
+        firmware=firmware,
+    )
+
+    assert (await client.get_firewall())["nat"]["d_nat"] == {
+        "dst1": {"uuid": "dst1", "description": "Web", "enabled": "1", "interface": "wan"}
+    }
+
+
+@pytest.mark.parametrize(
     ("firmware", "categories_mirrored"),
     [
         pytest.param("26.1.3", False, id="below-threshold"),
