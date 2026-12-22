@@ -22,10 +22,10 @@
 | aiopnsense/client\_queue.py              |      130 |        7 |       42 |        4 |     92% |198-\>194, 200-201, 257-259, 286-\>293, 318, 328-\>324, 333 |
 | aiopnsense/client\_toggle.py             |      190 |        1 |       62 |        1 |     99% |       390 |
 | aiopnsense/client\_transport.py          |      201 |        0 |       74 |        1 |     99% | 408-\>384 |
-| aiopnsense/const.py                      |       24 |        0 |        0 |        0 |    100% |           |
+| aiopnsense/const.py                      |       23 |        0 |        0 |        0 |    100% |           |
 | aiopnsense/dhcp.py                       |      357 |        1 |      138 |        1 |     99% |       849 |
 | aiopnsense/exceptions.py                 |       45 |        0 |       22 |        1 |     99% | 109-\>111 |
-| aiopnsense/firewall.py                   |      188 |        2 |       56 |        4 |     98% |62, 94-\>96, 96-\>98, 235 |
+| aiopnsense/firewall.py                   |      181 |        2 |       52 |        2 |     98% |   62, 253 |
 | aiopnsense/firmware.py                   |      332 |       12 |      150 |       13 |     95% |162, 272-\>290, 374-375, 415, 440, 515, 519, 586, 624, 658, 666-\>668, 691, 695-\>697, 721-\>725, 726 |
 | aiopnsense/helpers.py                    |      225 |        5 |       90 |        2 |     98% |454, 457-460 |
 | aiopnsense/nut.py                        |       49 |        0 |       20 |        0 |    100% |           |
@@ -39,7 +39,7 @@
 | aiopnsense/vnstat.py                     |      223 |        7 |      100 |        7 |     96% |230, 283, 426, 469, 503, 523, 545 |
 | aiopnsense/vouchers.py                   |       53 |        1 |       18 |        1 |     97% |        87 |
 | aiopnsense/vpn.py                        |      436 |        7 |      210 |        8 |     98% |260, 284, 285-\>exit, 306, 355, 508-509, 764, 1055-\>1051 |
-| **TOTAL**                                | **4382** |   **53** | **1618** |   **60** | **98%** |           |
+| **TOTAL**                                | **4374** |   **53** | **1614** |   **58** | **98%** |           |
 
 
 ## Setup coverage badge
