@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.6.4](https://github.com/Snuffy2/aiopnsense/compare/v1.6.3...v1.6.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* drop automatic NAT rows on all firmware ([#287](https://github.com/Snuffy2/aiopnsense/issues/287)) (@Snuffy2) ([72b1b99](https://github.com/Snuffy2/aiopnsense/commit/72b1b99824c35eb1538d9497f0514f5fec10ac75))
+
+
+### Dependencies
+
+* bump astral-sh/setup-uv from 10.4.0 to 10.4.2 in the github-actions group ([#282](https://github.com/Snuffy2/aiopnsense/issues/282)) ([@dependabot](https://github.com/dependabot)[bot]) ([68c3df9](https://github.com/Snuffy2/aiopnsense/commit/68c3df9d141128ed68f6994436082f9887d7af3f))
+* bump the python-dependencies group with 4 updates ([#283](https://github.com/Snuffy2/aiopnsense/issues/283)) ([@dependabot](https://github.com/dependabot)[bot]) ([59bbfcd](https://github.com/Snuffy2/aiopnsense/commit/59bbfcd29200be9cc7d7cd8bd36517614e566e5e))
+* bump the python-dependencies group with 5 updates ([#284](https://github.com/Snuffy2/aiopnsense/issues/284)) ([@dependabot](https://github.com/dependabot)[bot]) ([e0db0ee](https://github.com/Snuffy2/aiopnsense/commit/e0db0ee71ab56726e36140845baca0eb9062269e))
+* bump the python-dependencies group with 9 updates ([#281](https://github.com/Snuffy2/aiopnsense/issues/281)) ([@dependabot](https://github.com/dependabot)[bot]) ([d58456f](https://github.com/Snuffy2/aiopnsense/commit/d58456f764098e22c98a104f3fdbd6e44b2b890c))
+* update prek hooks ([#285](https://github.com/Snuffy2/aiopnsense/issues/285)) ([@prek-autoupdate-bot](https://github.com/prek-autoupdate-bot)) ([1e78e28](https://github.com/Snuffy2/aiopnsense/commit/1e78e28466eec7ab314de1be72c25dde38c78b81))
+
+
+### Miscellaneous Chores
+
+* remove legacy changelog generator leftovers ([#288](https://github.com/Snuffy2/aiopnsense/issues/288)) (@Snuffy2) ([3667aa1](https://github.com/Snuffy2/aiopnsense/commit/3667aa115b246f3c3df88483be06a08a30bf5cf0))
+
 ## [1.6.3](https://github.com/Snuffy2/aiopnsense/compare/v1.6.2...v1.6.3) (2026-12-03)
 
 
