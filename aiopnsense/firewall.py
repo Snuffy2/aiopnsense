@@ -10,7 +10,7 @@ from ._error_policy import _log_boolean_errors, _log_errors
 from ._styled_endpoint import _StyledEndpoint
 from ._typing import AiopnsenseClientProtocol
 from .client_toggle import TOGGLE_ITEM_RESULTS, ToggleSpec, ToggleStep
-from .const import SOURCE_NAT_AUTOMATIC_ROW_FILTER_CAPABILITY, UNIFIED_NAT_TEMPLATE_CAPABILITY
+from .const import UNIFIED_NAT_TEMPLATE_CAPABILITY
 from .helpers import _LOGGER, api_value_matches, coerce_bool
 
 FIREWALL_FILTER_RULES_DOWNLOAD_ENDPOINT = "/api/firewall/filter/download_rules"
@@ -214,11 +214,10 @@ class FirewallMixin(AiopnsenseClientProtocol):
                 filter rules, excluding lockout and automatically generated
                 firewall rules, and ``nat`` groups for destination NAT,
                 one-to-one NAT, source NAT, and NPT rules. Rule groups are
-                keyed by rule UUID. Destination NAT excludes the automatic rows
-                OPNsense generates (``is_automatic``), such as anti-lockout
-                rules; source NAT excludes them on OPNsense 26.1.11 and newer.
-                Each group is independent: a group whose endpoint is missing
-                (404) is empty. With ``throw_errors`` off, a
+                keyed by rule UUID. Destination and source NAT exclude the
+                automatic rows OPNsense generates (``is_automatic``), such as
+                anti-lockout rules. Each group is independent: a group whose
+                endpoint is missing (404) is empty. With ``throw_errors`` off, a
                 group is ``None``, meaning unknown, when its endpoint is forbidden
                 (403), fails, or returns a malformed body. With ``throw_errors``
                 on, those request failures raise instead.
@@ -327,35 +326,16 @@ class FirewallMixin(AiopnsenseClientProtocol):
 
         Returns:
             dict[str, Any] | None: Source NAT rules keyed by UUID, excluding
-                malformed rows and lockout rules. For OPNsense 26.1.11 and
-                newer, generated automatic source NAT rows are also excluded.
-                ``None`` when the group is unknown.
+                malformed rows, lockout rules, and generated automatic rows
+                (such as automatic outbound NAT rules). ``None`` when the group
+                is unknown.
         """
-        outcome = await self._fetch_endpoint_outcome(FIREWALL_SOURCE_NAT_RULES_SEARCH_ENDPOINT)
-        if not outcome.is_data:
-            return self._unavailable_rule_group(outcome, "get_nat_source_rules")
-
-        rules = self._search_rule_rows(outcome, "get_nat_source_rules")
-        if rules is None:
-            return None
-        has_automatic_rows = any(
-            isinstance(rule, MutableMapping) and not self._is_configured_rule(rule)
-            for rule in rules
-        )
-        filter_automatic_rules = has_automatic_rows and await self._firmware_capability_enabled(
-            SOURCE_NAT_AUTOMATIC_ROW_FILTER_CAPABILITY
-        )
-        rules_dict = self._index_rule_rows(
-            rules,
+        return await self._get_uuid_indexed_rules(
+            endpoint=FIREWALL_SOURCE_NAT_RULES_SEARCH_ENDPOINT,
+            debug_label="get_nat_source_rules",
             normalizer=self._normalize_source_nat_rule,
-            include_rule=self._is_configured_rule if filter_automatic_rules else None,
+            include_rule=self._is_configured_rule,
         )
-        _LOGGER.debug(
-            "[%s] rules_dict length: %s",
-            "get_nat_source_rules",
-            len(rules_dict),
-        )
-        return rules_dict
 
     @_log_errors
     async def _get_nat_npt_rules(self) -> dict[str, Any] | None:
