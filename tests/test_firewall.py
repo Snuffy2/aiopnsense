@@ -414,44 +414,70 @@ async def test_get_firewall_raises_forbidden_group_in_strict_mode(
 
 
 @pytest.mark.parametrize(
-    ("firmware", "automatic_rows_hidden"),
+    "firmware",
     [
-        pytest.param("26.1.10", False, id="below-threshold"),
-        pytest.param("26.1.11", True, id="at-threshold"),
-        pytest.param("26.1.11_4", True, id="at-threshold-with-hotfix"),
-        pytest.param("26.2", True, id="above-threshold"),
-        pytest.param("", False, id="missing"),
-        pytest.param("not-a-version", False, id="not-comparable"),
+        pytest.param("26.7.11", id="automatic-row-firmware"),
+        pytest.param("26.1.10", id="older-firmware"),
+        pytest.param("", id="missing"),
+        pytest.param("not-a-version", id="not-comparable"),
     ],
 )
-async def test_get_firewall_source_nat_filters_automatic_rows_by_firmware(
-    make_client: ClientType, firmware: str, automatic_rows_hidden: bool
+@pytest.mark.parametrize(
+    ("nat_group", "path", "rows", "expected"),
+    [
+        pytest.param(
+            "d_nat",
+            DNAT_PATH,
+            [
+                {"uuid": "dst1", "descr": "Web", "disabled": "0", "interface": "wan"},
+                {
+                    "uuid": "automatic_pf_1",
+                    "interface": "lan",
+                    "%interface": "",
+                    "nordr": "1",
+                    "is_automatic": True,
+                    "descr": "Anti-lockout; prevent redirects for protected ports",
+                    "disabled": "0",
+                },
+            ],
+            {"dst1": {"uuid": "dst1", "description": "Web", "enabled": "1", "interface": "wan"}},
+            id="d_nat",
+        ),
+        pytest.param(
+            "source_nat",
+            SOURCE_NAT_PATH,
+            SOURCE_NAT_ROWS["rows"],
+            {"manual-src": {"uuid": "manual-src", "description": "Manual", "enabled": "1"}},
+            id="source_nat",
+        ),
+    ],
+)
+async def test_get_firewall_nat_drops_automatic_rows(
+    make_client: ClientType,
+    firmware: str,
+    nat_group: str,
+    path: str,
+    rows: list[dict[str, Any]],
+    expected: dict[str, Any],
 ) -> None:
-    """Source NAT hides generated rows only on known firmware that generates them.
+    """NAT groups drop generated rows on any firmware and keep configured rules.
+
+    OPNsense 26.7.4 and newer emit destination NAT anti-lockout rows as
+    ``automatic_pf_<n>``, which the lockout ID filter does not match.
 
     Args:
         make_client (ClientType): Fixture factory returning ``OPNsenseClient`` instances.
         firmware (str): Firmware version the Router reports.
-        automatic_rows_hidden (bool): Whether generated rows are expected to be hidden.
+        nat_group (str): NAT group key in the ``get_firewall`` result.
+        path (str): Search endpoint for the NAT group.
+        rows (list[dict[str, Any]]): Rows the endpoint returns.
+        expected (dict[str, Any]): Rule mapping expected for the group.
     """
     client, _router = make_router_client(
-        make_client, {("GET", SOURCE_NAT_PATH): SOURCE_NAT_ROWS}, firmware=firmware
+        make_client, {("GET", path): {"rows": rows}}, firmware=firmware
     )
 
-    firewall = await client.get_firewall()
-
-    manual = {"uuid": "manual-src", "description": "Manual", "enabled": "1"}
-    automatic = {
-        "uuid": "auto-src",
-        "description": "Automatic",
-        "enabled": "1",
-        "is_automatic": True,
-    }
-    assert firewall["nat"]["source_nat"] == (
-        {"manual-src": manual}
-        if automatic_rows_hidden
-        else {"manual-src": manual, "auto-src": automatic}
-    )
+    assert (await client.get_firewall())["nat"][nat_group] == expected
 
 
 @pytest.mark.parametrize(
@@ -495,7 +521,7 @@ async def test_unknown_firmware_for_nat_is_logged_once_per_condition(
     """
     client, _router = make_router_client(
         make_client,
-        {("GET", SOURCE_NAT_PATH): SOURCE_NAT_ROWS, ("GET", DNAT_PATH): DNAT_ROWS},
+        {("GET", DNAT_PATH): DNAT_ROWS},
         firmware="not-a-version",
     )
     caplog.set_level(logging.DEBUG, logger="aiopnsense")
@@ -508,7 +534,7 @@ async def test_unknown_firmware_for_nat_is_logged_once_per_condition(
         for record in caplog.records
         if record.levelno == logging.ERROR and "cannot be compared" in record.getMessage()
     ]
-    assert len(errors) == 2  # one per capability (source NAT, unified NAT), not per call
+    assert len(errors) == 1  # one per capability (unified NAT), not per call
 
 
 async def test_kill_states_returns_normalized_result(make_client: ClientType) -> None:

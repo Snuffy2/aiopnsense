@@ -44,11 +44,6 @@ SNAKE_CASE_ENDPOINTS_CAPABILITY = FirmwareCapability(
     minimum=LEGACY_CAMELCASE_ENDPOINT_FIRMWARE,
     unknown_answer=True,
 )
-SOURCE_NAT_AUTOMATIC_ROW_FILTER_CAPABILITY = FirmwareCapability(
-    name="source NAT automatic rule filtering",
-    minimum=OPNSENSE_26_1_11_COMPAT_FIRMWARE,
-    unknown_answer=False,
-)
 UNIFIED_NAT_TEMPLATE_CAPABILITY = FirmwareCapability(
     name="unified NAT template category normalization",
     minimum=UNIFIED_NAT_TEMPLATE_FIRMWARE,
