@@ -1,6 +1,7 @@
 """Telemetry and interface statistics methods for OPNsenseClient."""
 
 from collections.abc import MutableMapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import re
 from typing import Any
@@ -43,6 +44,22 @@ SYSTEM_TEMPERATURE_ENDPOINT = _StyledEndpoint(
 
 class TelemetryMixin(AiopnsenseClientProtocol):
     """Telemetry methods for OPNsenseClient."""
+
+    @dataclass(frozen=True, slots=True)
+    class InterfaceSnapshot:
+        """Logical and physical interfaces from one OPNsense overview response.
+
+        Attributes:
+            interfaces (MutableMapping[str, Any]): Existing normalized logical
+                interface inventory keyed by OPNsense interface identifier.
+            physical_interfaces (MutableMapping[str, Any]): Physical interface
+                Ethernet rows keyed by device name. Rows preserve the fields
+                supplied by OPNsense, including an empty logical identifier for
+                an unassigned device.
+        """
+
+        interfaces: MutableMapping[str, Any]
+        physical_interfaces: MutableMapping[str, Any]
 
     @staticmethod
     def _usage_percent(
@@ -105,22 +122,62 @@ class TelemetryMixin(AiopnsenseClientProtocol):
                 A decoded body with the wrong shape returns ``None`` when
                 ``throw_errors`` is disabled and an empty mapping when enabled.
         """
+        snapshot = await self.get_interface_snapshot()
+        return None if snapshot is None else snapshot.interfaces
+
+    @_log_errors
+    async def get_interface_snapshot(self) -> InterfaceSnapshot | None:
+        """Return logical and physical interfaces from one overview request.
+
+        The logical ``interfaces`` inventory has the same keys and normalized
+        values as :meth:`get_interfaces`. The additive ``physical_interfaces``
+        inventory is keyed by the nonempty device name and includes assigned and
+        unassigned Ethernet rows that OPNsense explicitly classifies as physical.
+        Requiring the kernel Ethernet interface type prevents a virtual PPP device
+        omitted from OPNsense's virtual-device patterns from entering the physical
+        inventory. Rows preserve all fields supplied by OPNsense without
+        fabricating a logical identifier.
+
+        Returns:
+            InterfaceSnapshot | None: Both interface inventories collected from
+                one API response. HTTP 404 returns a snapshot with empty
+                inventories. Forbidden reads, transient failures, and undecodable
+                responses return ``None`` when ``throw_errors`` is disabled and
+                raise when enabled. A decoded body with the wrong shape returns
+                ``None`` when ``throw_errors`` is disabled and an empty snapshot
+                when enabled.
+        """
         outcome = await self._fetch_endpoint_outcome(INTERFACE_OVERVIEW_EXPORT_ENDPOINT)
         if not outcome.is_data:
             _LOGGER.debug("Interface overview endpoint unavailable")
-            return {} if outcome.http_status == 404 else None
+            if outcome.http_status != 404:
+                return None
+            return self.InterfaceSnapshot(interfaces={}, physical_interfaces={})
         interface_info = outcome.payload
         if not isinstance(interface_info, list):
-            _LOGGER.debug("[get_interfaces] Interface overview response is not a list")
-            return {} if _throws_errors(self) else None
+            _LOGGER.debug("[get_interface_snapshot] Interface overview response is not a list")
+            if not _throws_errors(self):
+                return None
+            return self.InterfaceSnapshot(interfaces={}, physical_interfaces={})
         interfaces: dict[str, Any] = {}
+        physical_interfaces: dict[str, Any] = {}
         for ifinfo in interface_info:
             interface: dict[str, Any] = {}
-            if not isinstance(ifinfo, MutableMapping) or ifinfo.get("identifier", "") == "":
+            if not isinstance(ifinfo, MutableMapping):
                 continue
             statistics = ifinfo.get("statistics", {})
             if not isinstance(statistics, MutableMapping):
                 statistics = {}
+            device = ifinfo.get("device")
+            if (
+                ifinfo.get("is_physical") is True
+                and isinstance(device, str)
+                and device
+                and statistics.get("type") in {"Ethernet", "ISO 8802-3 CSMA/CD"}
+            ):
+                physical_interfaces[device] = dict(ifinfo)
+            if ifinfo.get("identifier", "") == "":
+                continue
             packets_received = try_to_int(statistics.get("packets received"))
             packets_transmitted = try_to_int(statistics.get("packets transmitted"))
             bytes_received = try_to_int(statistics.get("bytes received"))
@@ -152,7 +209,10 @@ class TelemetryMixin(AiopnsenseClientProtocol):
             interface["enabled"] = ifinfo.get("enabled", None)
             interface["vlan_tag"] = ifinfo.get("vlan_tag", None)
             interfaces[ifinfo.get("identifier", "")] = interface
-        return interfaces
+        return self.InterfaceSnapshot(
+            interfaces=interfaces,
+            physical_interfaces=physical_interfaces,
+        )
 
     @_log_errors
     async def _get_telemetry_mbuf(self) -> MutableMapping[str, Any]:

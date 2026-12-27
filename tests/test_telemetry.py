@@ -553,6 +553,127 @@ async def test_get_interfaces_status_variants(make_client: MakeClientFactory) ->
     assert interfaces["em2"]["mac"] == "11:22:33:44:55:66"
 
 
+async def test_get_interface_snapshot_preserves_assigned_and_unassigned_physical_rows(
+    make_client: MakeClientFactory,
+) -> None:
+    """One overview read preserves physical devices without changing logical interfaces.
+
+    Args:
+        make_client (MakeClientFactory): Factory for a client using a mocked HTTP session.
+    """
+    assigned = {
+        "identifier": "lan",
+        "device": "igb1",
+        "description": "LAN",
+        "is_physical": True,
+        "status": "up",
+        "media": "1000baseT <full-duplex>",
+        "media_raw": "Ethernet autoselect (1000baseT <full-duplex>)",
+        "supported_media": ["100baseTX", "1000baseT"],
+        "statistics": {"type": "Ethernet", "line rate": "1000000000 bit/s"},
+    }
+    unassigned = {
+        "identifier": "",
+        "device": "igb0",
+        "description": "Unassigned Interface",
+        "is_physical": True,
+        "status": "up",
+        "media": "100baseTX <full-duplex>",
+        "media_raw": "Ethernet autoselect (100baseTX <full-duplex>)",
+        "supported_media": ["100baseTX", "1000baseT"],
+        "statistics": {"type": "Ethernet", "line rate": "100000000 bit/s"},
+    }
+    no_carrier = {
+        "identifier": "",
+        "device": "igb2",
+        "description": "Unassigned Interface",
+        "is_physical": True,
+        "status": "no carrier",
+        "media": "none",
+        "statistics": {"type": "Ethernet", "line rate": "0 bit/s"},
+    }
+    virtual_pppoe = {
+        "identifier": "wan",
+        "device": "pppoe0",
+        "description": "WAN",
+        "is_physical": False,
+        "status": "up",
+        "statistics": {"type": "PPP", "line rate": "64000 bit/s"},
+    }
+    misclassified_tailscale = {
+        "identifier": "opt1",
+        "device": "tailscale0",
+        "description": "TAILSCALE",
+        "is_physical": True,
+        "status": "up",
+        "statistics": {"type": "PPP", "line rate": "0 bit/s"},
+    }
+    client, router = _router(
+        make_client,
+        {
+            INTERFACES_PATH: [
+                assigned,
+                unassigned,
+                no_carrier,
+                virtual_pppoe,
+                misclassified_tailscale,
+                {"identifier": "", "device": "", "is_physical": True},
+                {"identifier": "", "device": "bridge0", "is_physical": False},
+                None,
+            ]
+        },
+    )
+
+    snapshot = await client.get_interface_snapshot()
+
+    assert snapshot is not None
+    assert list(snapshot.interfaces) == ["lan", "wan", "opt1"]
+    assert snapshot.interfaces["lan"]["device"] == "igb1"
+    assert snapshot.interfaces["wan"]["device"] == "pppoe0"
+    assert snapshot.interfaces["opt1"]["device"] == "tailscale0"
+    assert snapshot.physical_interfaces == {
+        "igb1": assigned,
+        "igb0": unassigned,
+        "igb2": no_carrier,
+    }
+    assert snapshot.physical_interfaces["igb0"]["identifier"] == ""
+    assert router.count("GET", INTERFACES_PATH) == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "throw_errors", "expected_none"),
+    [(404, False, False), ({"bad": "shape"}, False, True), ({"bad": "shape"}, True, False)],
+    ids=["missing", "wrong-shape-suppress", "wrong-shape-strict"],
+)
+async def test_get_interface_snapshot_empty_and_unknown_results(
+    make_client: MakeClientFactory,
+    reply: int | dict[str, str],
+    throw_errors: bool,
+    expected_none: bool,
+) -> None:
+    """Snapshot distinguishes unavailable data from an empty inventory.
+
+    Args:
+        make_client (MakeClientFactory): Factory for a client using a mocked HTTP session.
+        reply (int | dict[str, str]): Router response for the interface overview.
+        throw_errors (bool): Public ``throw_errors`` setting of the client.
+        expected_none (bool): Whether the snapshot should be unknown.
+    """
+    client, router = _router(
+        make_client,
+        {INTERFACES_PATH: reply},
+        throw_errors=throw_errors,
+    )
+
+    snapshot = await client.get_interface_snapshot()
+
+    assert (snapshot is None) is expected_none
+    if snapshot is not None:
+        assert snapshot.interfaces == {}
+        assert snapshot.physical_interfaces == {}
+    assert router.count("GET", INTERFACES_PATH) == 1
+
+
 async def test_get_interfaces_empty_and_invalid_rows(make_client: MakeClientFactory) -> None:
     """Interfaces are empty for no rows and skip malformed rows.
 
