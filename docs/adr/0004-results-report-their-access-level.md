@@ -49,7 +49,7 @@ With `throw_errors=False`:
 
 Strict mode keeps each getter's existing exceptions and their order.
 
-Getters that follow this rule: `get_services`, `get_unbound_blocklist`, `get_interfaces`, `get_gateways`, the `filesystems` and `temps` values of `get_telemetry`, `get_smart`, `get_smart_info`, `get_nut_ups_status`, `get_speedtest`, `get_vnstat`, `get_carp`, the rule groups of `get_firewall` and `get_dhcp_leases` (see DHCP leases). Other inventory getters adopt it when they are next changed.
+The getters that follow this rule are listed in [Access Levels and Unknown Inventories](../source/access.rst#empty-missing-and-unknown-inventories). Other inventory getters adopt it when they are next changed.
 
 ## Considered Options
 
