@@ -553,6 +553,238 @@ async def test_get_interfaces_status_variants(make_client: MakeClientFactory) ->
     assert interfaces["em2"]["mac"] == "11:22:33:44:55:66"
 
 
+async def test_get_interface_snapshot_preserves_assigned_and_unassigned_physical_rows(
+    make_client: MakeClientFactory,
+) -> None:
+    """One read returns allowlisted Ethernet data and unchanged logical interfaces.
+
+    Args:
+        make_client (MakeClientFactory): Factory for a client using a mocked HTTP session.
+    """
+    assigned = {
+        "identifier": "lan",
+        "device": "igb1",
+        "description": "LAN",
+        "is_physical": True,
+        "status": "associated",
+        "media": "1000baseT <full-duplex>",
+        "media_raw": "Ethernet autoselect (1000baseT <full-duplex>)",
+        "supported_media": ["100baseTX", "1000baseT", None],
+        "macaddr": "11:22:33:44:55:66",
+        "config": {
+            "adv_dhcp6_key_info_statement_secret": "must-not-escape",
+            "dhcphostname": "private-hostname",
+            "spoofmac": "aa:bb:cc:dd:ee:ff",
+        },
+        "statistics": {
+            "type": "Ethernet",
+            "driver": "igb1",
+            "line rate": "1000000000 bit/s",
+            "packets received": "10",
+            "packets transmitted": "20",
+            "bytes received": "30",
+            "bytes transmitted": "40",
+            "input errors": "1",
+            "output errors": "2",
+            "collisions": "3",
+        },
+    }
+    unassigned = {
+        "identifier": "",
+        "device": "igb0",
+        "description": "Unassigned Interface",
+        "is_physical": True,
+        "status": "up",
+        "media": "100baseTX <full-duplex>",
+        "media_raw": "Ethernet autoselect (100baseTX <full-duplex>)",
+        "supported_media": ["100baseTX", "1000baseT"],
+        "statistics": {
+            "type": "Ethernet",
+            "driver": "igb0",
+            "line rate": "100000000 bit/s",
+            "packets received": "100",
+            "packets transmitted": "200",
+            "bytes received": "300",
+            "bytes transmitted": "400",
+            "input errors": "4",
+            "output errors": "5",
+            "collisions": "6",
+        },
+    }
+    no_carrier = {
+        "identifier": "",
+        "device": "igb2",
+        "description": "Unassigned Interface",
+        "is_physical": True,
+        "status": "no carrier",
+        "media": "none",
+        "macaddr": "00:00:00:00:00:00",
+        "statistics": {
+            "type": "Ethernet",
+            "driver": "igb2",
+            "line rate": "0 bit/s",
+        },
+    }
+    virtual_pppoe = {
+        "identifier": "wan",
+        "device": "pppoe0",
+        "description": "WAN",
+        "is_physical": False,
+        "status": "up",
+        "statistics": {"type": "PPP", "line rate": "64000 bit/s"},
+    }
+    misclassified_tailscale = {
+        "identifier": "opt1",
+        "device": "tailscale0",
+        "description": "TAILSCALE",
+        "is_physical": True,
+        "status": "up",
+        "statistics": {"type": "PPP", "line rate": "0 bit/s"},
+    }
+    nonphysical_ethernet = {
+        "identifier": "",
+        "device": "bridge0",
+        "is_physical": False,
+        "statistics": {"type": "Ethernet", "driver": "bridge0"},
+    }
+    unnamed_ethernet = {
+        "identifier": "",
+        "device": "",
+        "is_physical": True,
+        "statistics": {"type": "Ethernet", "driver": "igb3"},
+    }
+    renamed_zerotier = {
+        "identifier": "",
+        "device": "ztabcdef",
+        "is_physical": True,
+        "statistics": {"type": "Ethernet", "driver": "tap0"},
+    }
+    renamed_tun = {
+        "identifier": "",
+        "device": "renamed_tunnel",
+        "is_physical": True,
+        "statistics": {"type": "Ethernet", "driver": "tun0"},
+    }
+    client, router = _router(
+        make_client,
+        {
+            INTERFACES_PATH: [
+                assigned,
+                unassigned,
+                no_carrier,
+                virtual_pppoe,
+                misclassified_tailscale,
+                nonphysical_ethernet,
+                unnamed_ethernet,
+                renamed_zerotier,
+                renamed_tun,
+                None,
+            ]
+        },
+    )
+
+    snapshot = await client.get_interface_snapshot()
+
+    assert snapshot is not None
+    assert list(snapshot.interfaces) == ["lan", "wan", "opt1"]
+    assert snapshot.interfaces["lan"]["device"] == "igb1"
+    assert snapshot.interfaces["lan"]["status"] == "up"
+    assert snapshot.interfaces["lan"]["inpkts"] == 10
+    assert snapshot.interfaces["lan"]["collisions"] == 3
+    assert snapshot.interfaces["wan"]["device"] == "pppoe0"
+    assert snapshot.interfaces["opt1"]["device"] == "tailscale0"
+    assert snapshot.physical_interfaces == {
+        "igb1": client.PhysicalInterface(
+            device="igb1",
+            identifier="lan",
+            description="LAN",
+            status="up",
+            media="1000baseT <full-duplex>",
+            supported_media=("100baseTX", "1000baseT"),
+            line_rate=1_000_000_000,
+            mac="11:22:33:44:55:66",
+            inpkts=10,
+            outpkts=20,
+            inbytes=30,
+            outbytes=40,
+            inerrs=1,
+            outerrs=2,
+            collisions=3,
+        ),
+        "igb0": client.PhysicalInterface(
+            device="igb0",
+            identifier=None,
+            description="Unassigned Interface",
+            status="up",
+            media="100baseTX <full-duplex>",
+            supported_media=("100baseTX", "1000baseT"),
+            line_rate=100_000_000,
+            mac=None,
+            inpkts=100,
+            outpkts=200,
+            inbytes=300,
+            outbytes=400,
+            inerrs=4,
+            outerrs=5,
+            collisions=6,
+        ),
+        "igb2": client.PhysicalInterface(
+            device="igb2",
+            identifier=None,
+            description="Unassigned Interface",
+            status="no carrier",
+            media="none",
+            supported_media=(),
+            line_rate=0,
+            mac=None,
+            inpkts=None,
+            outpkts=None,
+            inbytes=None,
+            outbytes=None,
+            inerrs=None,
+            outerrs=None,
+            collisions=None,
+        ),
+    }
+    assert not hasattr(snapshot.physical_interfaces["igb1"], "config")
+    assert "must-not-escape" not in repr(snapshot.physical_interfaces["igb1"])
+    assert router.count("GET", INTERFACES_PATH) == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "throw_errors", "expected_none"),
+    [(404, False, False), ({"bad": "shape"}, False, True), ({"bad": "shape"}, True, False)],
+    ids=["missing", "wrong-shape-suppress", "wrong-shape-strict"],
+)
+async def test_get_interface_snapshot_empty_and_unknown_results(
+    make_client: MakeClientFactory,
+    reply: int | dict[str, str],
+    throw_errors: bool,
+    expected_none: bool,
+) -> None:
+    """Snapshot distinguishes unavailable data from an empty inventory.
+
+    Args:
+        make_client (MakeClientFactory): Factory for a client using a mocked HTTP session.
+        reply (int | dict[str, str]): Router response for the interface overview.
+        throw_errors (bool): Public ``throw_errors`` setting of the client.
+        expected_none (bool): Whether the snapshot should be unknown.
+    """
+    client, router = _router(
+        make_client,
+        {INTERFACES_PATH: reply},
+        throw_errors=throw_errors,
+    )
+
+    snapshot = await client.get_interface_snapshot()
+
+    assert (snapshot is None) is expected_none
+    if snapshot is not None:
+        assert snapshot.interfaces == {}
+        assert snapshot.physical_interfaces == {}
+    assert router.count("GET", INTERFACES_PATH) == 1
+
+
 async def test_get_interfaces_empty_and_invalid_rows(make_client: MakeClientFactory) -> None:
     """Interfaces are empty for no rows and skip malformed rows.
 
