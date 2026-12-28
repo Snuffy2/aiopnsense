@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.7.0](https://github.com/Snuffy2/aiopnsense/compare/v1.6.4...v1.7.0) (2026-12-28)
+
+
+### Features
+
+* expose physical interfaces independently of assignments ([#291](https://github.com/Snuffy2/aiopnsense/issues/291)) ([@zhouska](https://github.com/zhouska)) ([e1ef8cb](https://github.com/Snuffy2/aiopnsense/commit/e1ef8cbcfbe4b57901116b7b7cbf295001c20668))
+
+
+### Bug Fixes
+
+* report no line rate for ports without a link ([#295](https://github.com/Snuffy2/aiopnsense/issues/295)) (@Snuffy2) ([1aa455a](https://github.com/Snuffy2/aiopnsense/commit/1aa455afa7b492a37813adc330d9b47c85be4939))
+
+
+### Dependencies
+
+* bump docutils from 0.22.4 to 0.23.1 ([#289](https://github.com/Snuffy2/aiopnsense/issues/289)) ([@dependabot](https://github.com/dependabot)[bot]) ([bccffeb](https://github.com/Snuffy2/aiopnsense/commit/bccffebb19e514fa198d57e83aa3ac53854bfa57))
+* bump the python-dependencies group with 10 updates ([#290](https://github.com/Snuffy2/aiopnsense/issues/290)) ([@dependabot](https://github.com/dependabot)[bot]) ([641914e](https://github.com/Snuffy2/aiopnsense/commit/641914e3f5757ebef09b17b0267b7a8ebecd2a7c))
+* update prek hooks ([#294](https://github.com/Snuffy2/aiopnsense/issues/294)) ([@prek-autoupdate-bot](https://github.com/prek-autoupdate-bot)) ([41c8884](https://github.com/Snuffy2/aiopnsense/commit/41c88843558104e2b7f955070f1a4b2a97f83a53))
+
+
+### Documentation
+
+* keep the unknown-inventory getter list in one place ([#292](https://github.com/Snuffy2/aiopnsense/issues/292)) (@Snuffy2) ([6c0ce0b](https://github.com/Snuffy2/aiopnsense/commit/6c0ce0beb9ec2e3c4be76daffd21fe623800d4a1))
+
 ## [1.6.4](https://github.com/Snuffy2/aiopnsense/compare/v1.6.3...v1.6.4) (2026-12-22)
 
 
