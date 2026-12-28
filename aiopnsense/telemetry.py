@@ -1,6 +1,6 @@
 """Telemetry and interface statistics methods for OPNsenseClient."""
 
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import re
@@ -46,20 +46,60 @@ class TelemetryMixin(AiopnsenseClientProtocol):
     """Telemetry methods for OPNsenseClient."""
 
     @dataclass(frozen=True, slots=True)
+    class PhysicalInterface:
+        """Operational fields for one physical Ethernet interface.
+
+        Attributes:
+            device (str): Kernel device name used as the physical inventory key.
+            identifier (str | None): Assigned OPNsense identifier, or ``None``
+                when the device is unassigned.
+            description (str): OPNsense interface description.
+            status (str): Normalized ``up``, ``down`` or ``no carrier`` state,
+                or an empty string when the state is unknown.
+            media (str | None): Active media description reported by OPNsense.
+            supported_media (tuple[str, ...]): Supported media descriptions.
+            line_rate (int | None): Kernel operational line rate in bits per
+                second, or ``None`` when it is absent or malformed.
+            mac (str | None): MAC address, excluding an all-zero address.
+            inpkts (int | None): Received packet count.
+            outpkts (int | None): Transmitted packet count.
+            inbytes (int | None): Received byte count.
+            outbytes (int | None): Transmitted byte count.
+            inerrs (int | None): Input error count.
+            outerrs (int | None): Output error count.
+            collisions (int | None): Collision count.
+        """
+
+        device: str
+        identifier: str | None
+        description: str
+        status: str
+        media: str | None
+        supported_media: tuple[str, ...]
+        line_rate: int | None
+        mac: str | None
+        inpkts: int | None
+        outpkts: int | None
+        inbytes: int | None
+        outbytes: int | None
+        inerrs: int | None
+        outerrs: int | None
+        collisions: int | None
+
+    @dataclass(frozen=True, slots=True)
     class InterfaceSnapshot:
-        """Logical and physical interfaces from one OPNsense overview response.
+        """Logical and physical Ethernet inventories from one overview response.
 
         Attributes:
             interfaces (MutableMapping[str, Any]): Existing normalized logical
                 interface inventory keyed by OPNsense interface identifier.
-            physical_interfaces (MutableMapping[str, Any]): Physical interface
-                Ethernet rows keyed by device name. Rows preserve the fields
-                supplied by OPNsense, including an empty logical identifier for
-                an unassigned device.
+            physical_interfaces (Mapping[str, PhysicalInterface]): Allowlisted
+                operational data for physical Ethernet interfaces, keyed by
+                device name. Unassigned devices have a ``None`` identifier.
         """
 
         interfaces: MutableMapping[str, Any]
-        physical_interfaces: MutableMapping[str, Any]
+        physical_interfaces: Mapping[str, TelemetryMixin.PhysicalInterface]
 
     @staticmethod
     def _usage_percent(
@@ -80,6 +120,149 @@ class TelemetryMixin(AiopnsenseClientProtocol):
         if isinstance(used, int) and isinstance(total, int) and total > 0:
             return round(used / total * 100)
         return default
+
+    @staticmethod
+    def _interface_values(
+        ifinfo: MutableMapping[str, Any],
+    ) -> tuple[MutableMapping[str, Any], str, dict[str, int | None]]:
+        """Return shared statistics, status and counters for an interface row.
+
+        Args:
+            ifinfo (MutableMapping[str, Any]): Interface overview row.
+
+        Returns:
+            tuple[MutableMapping[str, Any], str, dict[str, int | None]]:
+                Statistics, normalized status and normalized counters.
+        """
+        statistics = ifinfo.get("statistics", {})
+        if not isinstance(statistics, MutableMapping):
+            statistics = {}
+        status = ifinfo.get("status", "")
+        normalized_status = (
+            status
+            if status in {"down", "no carrier", "up"}
+            else "up"
+            if status == "associated"
+            else ""
+        )
+        counters = {
+            "inpkts": try_to_int(statistics.get("packets received")),
+            "outpkts": try_to_int(statistics.get("packets transmitted")),
+            "inbytes": try_to_int(statistics.get("bytes received")),
+            "outbytes": try_to_int(statistics.get("bytes transmitted")),
+            "inerrs": try_to_int(statistics.get("input errors")),
+            "outerrs": try_to_int(statistics.get("output errors")),
+            "collisions": try_to_int(statistics.get("collisions")),
+        }
+        return statistics, normalized_status, counters
+
+    @staticmethod
+    def _logical_interface(
+        ifinfo: MutableMapping[str, Any],
+        status: str,
+        counters: dict[str, int | None],
+    ) -> tuple[str, dict[str, Any]] | None:
+        """Return one legacy logical-interface item when the row is assigned.
+
+        Args:
+            ifinfo (MutableMapping[str, Any]): Interface overview row.
+            status (str): Normalized operational status.
+            counters (dict[str, int | None]): Normalized interface counters.
+
+        Returns:
+            tuple[str, dict[str, Any]] | None: Identifier and legacy normalized
+                payload, or ``None`` for an unassigned row.
+        """
+        identifier = ifinfo.get("identifier", "")
+        if identifier == "":
+            return None
+        interface: dict[str, Any] = {
+            "inpkts": counters["inpkts"],
+            "outpkts": counters["outpkts"],
+            "inbytes": counters["inbytes"],
+            "outbytes": counters["outbytes"],
+            "inbytes_frmt": counters["inbytes"],
+            "outbytes_frmt": counters["outbytes"],
+            "inerrs": counters["inerrs"],
+            "outerrs": counters["outerrs"],
+            "collisions": counters["collisions"],
+            "interface": identifier,
+            "name": ifinfo.get("description", ""),
+            "status": status,
+            "ipv4": ifinfo.get("addr4", None),
+            "ipv6": ifinfo.get("addr6", None),
+            "media": ifinfo.get("media", None),
+            "gateways": ifinfo.get("gateways", []),
+            "routes": ifinfo.get("routes", []),
+            "device": ifinfo.get("device", None),
+            "enabled": ifinfo.get("enabled", None),
+            "vlan_tag": ifinfo.get("vlan_tag", None),
+        }
+        mac = ifinfo.get("macaddr", None)
+        if mac and mac != "00:00:00:00:00:00":
+            interface["mac"] = mac
+        return identifier, interface
+
+    def _physical_interface(
+        self,
+        ifinfo: MutableMapping[str, Any],
+        statistics: MutableMapping[str, Any],
+        status: str,
+        counters: dict[str, int | None],
+    ) -> PhysicalInterface | None:
+        """Return allowlisted physical Ethernet data when the row qualifies.
+
+        Args:
+            ifinfo (MutableMapping[str, Any]): Interface overview row.
+            statistics (MutableMapping[str, Any]): Interface statistics supplied
+                by OPNsense.
+            status (str): Normalized operational status.
+            counters (dict[str, int | None]): Normalized interface counters.
+
+        Returns:
+            PhysicalInterface | None: Normalized physical Ethernet interface,
+                or ``None`` for a virtual, unnamed or non-Ethernet row.
+        """
+        device = ifinfo.get("device")
+        driver = statistics.get("driver")
+        if (
+            ifinfo.get("is_physical") is not True
+            or not isinstance(device, str)
+            or not device
+            or statistics.get("type") != "Ethernet"
+            or (isinstance(driver, str) and driver.lower().startswith(("tap", "tun")))
+        ):
+            return None
+        identifier = ifinfo.get("identifier")
+        description = ifinfo.get("description")
+        media = ifinfo.get("media")
+        supported_media = ifinfo.get("supported_media")
+        mac = ifinfo.get("macaddr")
+        line_rate = statistics.get("line rate")
+        line_rate_match = (
+            re.fullmatch(r"\s*(\d+)\s+bit/s\s*", line_rate) if isinstance(line_rate, str) else None
+        )
+        return self.PhysicalInterface(
+            device=device,
+            identifier=identifier if isinstance(identifier, str) and identifier else None,
+            description=description if isinstance(description, str) else "",
+            status=status,
+            media=media if isinstance(media, str) else None,
+            supported_media=(
+                tuple(item for item in supported_media if isinstance(item, str))
+                if isinstance(supported_media, list)
+                else ()
+            ),
+            line_rate=int(line_rate_match[1]) if line_rate_match else None,
+            mac=(mac if isinstance(mac, str) and mac and mac != "00:00:00:00:00:00" else None),
+            inpkts=counters["inpkts"],
+            outpkts=counters["outpkts"],
+            inbytes=counters["inbytes"],
+            outbytes=counters["outbytes"],
+            inerrs=counters["inerrs"],
+            outerrs=counters["outerrs"],
+            collisions=counters["collisions"],
+        )
 
     @_log_errors
     async def get_telemetry(self) -> MutableMapping[str, Any]:
@@ -133,10 +316,11 @@ class TelemetryMixin(AiopnsenseClientProtocol):
         values as :meth:`get_interfaces`. The additive ``physical_interfaces``
         inventory is keyed by the nonempty device name and includes assigned and
         unassigned Ethernet rows that OPNsense explicitly classifies as physical.
-        Requiring the kernel Ethernet interface type prevents a virtual PPP device
-        omitted from OPNsense's virtual-device patterns from entering the physical
-        inventory. Rows preserve all fields supplied by OPNsense without
-        fabricating a logical identifier.
+        Requiring the kernel Ethernet type and rejecting original ``tap`` and
+        ``tun`` driver names prevents virtual devices omitted from OPNsense's name
+        patterns from entering the physical inventory. Physical values contain
+        only the allowlisted operational fields documented by
+        :class:`PhysicalInterface`; configuration fields are never retained.
 
         Returns:
             InterfaceSnapshot | None: Both interface inventories collected from
@@ -160,55 +344,23 @@ class TelemetryMixin(AiopnsenseClientProtocol):
                 return None
             return self.InterfaceSnapshot(interfaces={}, physical_interfaces={})
         interfaces: dict[str, Any] = {}
-        physical_interfaces: dict[str, Any] = {}
+        physical_interfaces: dict[str, TelemetryMixin.PhysicalInterface] = {}
         for ifinfo in interface_info:
-            interface: dict[str, Any] = {}
             if not isinstance(ifinfo, MutableMapping):
                 continue
-            statistics = ifinfo.get("statistics", {})
-            if not isinstance(statistics, MutableMapping):
-                statistics = {}
-            device = ifinfo.get("device")
-            if (
-                ifinfo.get("is_physical") is True
-                and isinstance(device, str)
-                and device
-                and statistics.get("type") in {"Ethernet", "ISO 8802-3 CSMA/CD"}
-            ):
-                physical_interfaces[device] = dict(ifinfo)
-            if ifinfo.get("identifier", "") == "":
-                continue
-            packets_received = try_to_int(statistics.get("packets received"))
-            packets_transmitted = try_to_int(statistics.get("packets transmitted"))
-            bytes_received = try_to_int(statistics.get("bytes received"))
-            bytes_transmitted = try_to_int(statistics.get("bytes transmitted"))
-            interface["inpkts"] = packets_received
-            interface["outpkts"] = packets_transmitted
-            interface["inbytes"] = bytes_received
-            interface["outbytes"] = bytes_transmitted
-            interface["inbytes_frmt"] = bytes_received
-            interface["outbytes_frmt"] = bytes_transmitted
-            interface["inerrs"] = try_to_int(statistics.get("input errors"))
-            interface["outerrs"] = try_to_int(statistics.get("output errors"))
-            interface["collisions"] = try_to_int(statistics.get("collisions"))
-            interface["interface"] = ifinfo.get("identifier", "")
-            interface["name"] = ifinfo.get("description", "")
-            interface["status"] = ""
-            if ifinfo.get("status", "") in {"down", "no carrier", "up"}:
-                interface["status"] = ifinfo.get("status", "")
-            elif ifinfo.get("status", "") == "associated":
-                interface["status"] = "up"
-            interface["ipv4"] = ifinfo.get("addr4", None)
-            interface["ipv6"] = ifinfo.get("addr6", None)
-            interface["media"] = ifinfo.get("media", None)
-            interface["gateways"] = ifinfo.get("gateways", [])
-            interface["routes"] = ifinfo.get("routes", [])
-            interface["device"] = ifinfo.get("device", None)
-            if ifinfo.get("macaddr", None) and ifinfo.get("macaddr", None) != "00:00:00:00:00:00":
-                interface["mac"] = ifinfo.get("macaddr", None)
-            interface["enabled"] = ifinfo.get("enabled", None)
-            interface["vlan_tag"] = ifinfo.get("vlan_tag", None)
-            interfaces[ifinfo.get("identifier", "")] = interface
+            statistics, status, counters = self._interface_values(ifinfo)
+            logical_interface = self._logical_interface(ifinfo, status, counters)
+            if logical_interface is not None:
+                identifier, interface = logical_interface
+                interfaces[identifier] = interface
+            physical_interface = self._physical_interface(
+                ifinfo,
+                statistics,
+                status,
+                counters,
+            )
+            if physical_interface is not None:
+                physical_interfaces[physical_interface.device] = physical_interface
         return self.InterfaceSnapshot(
             interfaces=interfaces,
             physical_interfaces=physical_interfaces,

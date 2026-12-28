@@ -28,10 +28,10 @@ Getters whose result is an inventory a caller reconciles follow one rule:
   unset instead of making the inventory unknown.
 
 These getters follow the rule: ``get_services()``, ``get_unbound_blocklist()``,
-``get_interfaces()``, ``get_gateways()``, ``get_telemetry()`` (``filesystems``
-and ``temps``), ``get_smart()``, ``get_smart_info()``,
-``get_nut_ups_status()``, ``get_speedtest()``, ``get_vnstat()``,
-``get_carp()``, ``get_firewall()`` (each rule group) and
+``get_interfaces()``, ``get_interface_snapshot()``, ``get_gateways()``,
+``get_telemetry()`` (``filesystems`` and ``temps``), ``get_smart()``,
+``get_smart_info()``, ``get_nut_ups_status()``, ``get_speedtest()``,
+``get_vnstat()``, ``get_carp()``, ``get_firewall()`` (each rule group) and
 ``get_dhcp_leases()``.
 
 Status Access and Configuration Access
