@@ -59,7 +59,9 @@ class TelemetryMixin(AiopnsenseClientProtocol):
             media (str | None): Active media description reported by OPNsense.
             supported_media (tuple[str, ...]): Supported media descriptions.
             line_rate (int | None): Kernel operational line rate in bits per
-                second, or ``None`` when it is absent or malformed.
+                second, or ``None`` when it is absent or malformed, or when
+                ``status`` is not ``up``. Without an active link the kernel can
+                report a placeholder rate instead of a negotiated one.
             mac (str | None): MAC address, excluding an all-zero address.
             inpkts (int | None): Received packet count.
             outpkts (int | None): Transmitted packet count.
@@ -239,8 +241,11 @@ class TelemetryMixin(AiopnsenseClientProtocol):
         supported_media = ifinfo.get("supported_media")
         mac = ifinfo.get("macaddr")
         line_rate = statistics.get("line rate")
+        # Without an active link the kernel can report a placeholder rate.
         line_rate_match = (
-            re.fullmatch(r"\s*(\d+)\s+bit/s\s*", line_rate) if isinstance(line_rate, str) else None
+            re.fullmatch(r"\s*(\d+)\s+bit/s\s*", line_rate)
+            if status == "up" and isinstance(line_rate, str)
+            else None
         )
         return self.PhysicalInterface(
             device=device,
