@@ -622,7 +622,7 @@ async def test_get_interface_snapshot_preserves_assigned_and_unassigned_physical
         "statistics": {
             "type": "Ethernet",
             "driver": "igb2",
-            "line rate": "0 bit/s",
+            "line rate": "10000000 bit/s",
         },
     }
     virtual_pppoe = {
@@ -735,7 +735,7 @@ async def test_get_interface_snapshot_preserves_assigned_and_unassigned_physical
             status="no carrier",
             media="none",
             supported_media=(),
-            line_rate=0,
+            line_rate=None,
             mac=None,
             inpkts=None,
             outpkts=None,
@@ -749,6 +749,52 @@ async def test_get_interface_snapshot_preserves_assigned_and_unassigned_physical
     assert not hasattr(snapshot.physical_interfaces["igb1"], "config")
     assert "must-not-escape" not in repr(snapshot.physical_interfaces["igb1"])
     assert router.count("GET", INTERFACES_PATH) == 1
+
+
+@pytest.mark.parametrize(
+    ("router_status", "status", "line_rate"),
+    [
+        ("up", "up", 10_000_000),
+        ("associated", "up", 10_000_000),
+        ("no carrier", "no carrier", None),
+        ("down", "down", None),
+        ("unknown-status", "", None),
+    ],
+)
+async def test_get_interface_snapshot_line_rate_requires_link(
+    make_client: MakeClientFactory,
+    router_status: str,
+    status: str,
+    line_rate: int | None,
+) -> None:
+    """Only a port that is up reports its line rate; every port stays listed.
+
+    Args:
+        make_client (MakeClientFactory): Factory for a client using a mocked HTTP session.
+        router_status (str): Interface status reported by the Router.
+        status (str): Expected normalized status.
+        line_rate (int | None): Expected line rate in bits per second.
+    """
+    client, _ = _router(
+        make_client,
+        {
+            INTERFACES_PATH: [
+                {
+                    "device": "igc2",
+                    "is_physical": True,
+                    "status": router_status,
+                    "media": "Ethernet autoselect",
+                    "statistics": {"type": "Ethernet", "line rate": "10000000 bit/s"},
+                }
+            ]
+        },
+    )
+
+    snapshot = await client.get_interface_snapshot()
+
+    assert snapshot is not None
+    port = snapshot.physical_interfaces["igc2"]
+    assert (port.status, port.media, port.line_rate) == (status, "Ethernet autoselect", line_rate)
 
 
 @pytest.mark.parametrize(
