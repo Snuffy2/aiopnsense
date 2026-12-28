@@ -33,13 +33,13 @@
 | aiopnsense/smart.py                      |       34 |        0 |       10 |        0 |    100% |           |
 | aiopnsense/speedtest.py                  |       56 |        0 |       16 |        0 |    100% |           |
 | aiopnsense/system.py                     |      403 |        3 |      162 |        7 |     98% |304-\>306, 306-\>308, 309, 314-\>299, 340, 343, 741-\>732 |
-| aiopnsense/telemetry.py                  |      259 |        3 |       74 |        3 |     98% |65, 123, 228 |
+| aiopnsense/telemetry.py                  |      278 |        3 |       82 |        3 |     98% |122, 139, 440 |
 | aiopnsense/traffic.py                    |      112 |        0 |       52 |        1 |     99% | 151-\>154 |
 | aiopnsense/unbound.py                    |      252 |        1 |       96 |        1 |     99% |       458 |
 | aiopnsense/vnstat.py                     |      223 |        7 |      100 |        7 |     96% |230, 283, 426, 469, 503, 523, 545 |
 | aiopnsense/vouchers.py                   |       53 |        1 |       18 |        1 |     97% |        87 |
 | aiopnsense/vpn.py                        |      436 |        7 |      210 |        8 |     98% |260, 284, 285-\>exit, 306, 355, 508-509, 764, 1055-\>1051 |
-| **TOTAL**                                | **4374** |   **53** | **1614** |   **58** | **98%** |           |
+| **TOTAL**                                | **4393** |   **53** | **1622** |   **58** | **98%** |           |
 
 
 ## Setup coverage badge
