@@ -33,7 +33,7 @@
 | aiopnsense/smart.py                      |       34 |        0 |       10 |        0 |    100% |           |
 | aiopnsense/speedtest.py                  |       56 |        0 |       16 |        0 |    100% |           |
 | aiopnsense/system.py                     |      403 |        3 |      162 |        7 |     98% |304-\>306, 306-\>308, 309, 314-\>299, 340, 343, 741-\>732 |
-| aiopnsense/telemetry.py                  |      278 |        3 |       82 |        3 |     98% |122, 139, 440 |
+| aiopnsense/telemetry.py                  |      278 |        3 |       82 |        3 |     98% |124, 141, 445 |
 | aiopnsense/traffic.py                    |      112 |        0 |       52 |        1 |     99% | 151-\>154 |
 | aiopnsense/unbound.py                    |      252 |        1 |       96 |        1 |     99% |       458 |
 | aiopnsense/vnstat.py                     |      223 |        7 |      100 |        7 |     96% |230, 283, 426, 469, 503, 523, 545 |
